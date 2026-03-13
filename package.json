@@ -11,7 +11,10 @@
     "check": "tsc --noemit",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "update": "bunx npm-check-updates --format group --interactive"
+    "update": "bunx npm-check-updates --format group --interactive",
+    "spacetime:generate": "spacetime generate --lang typescript --out-dir src/module_bindings --module-path spacetimedb",
+    "spacetime:publish:local": "spacetime publish --module-path spacetimedb --server local vike-ts",
+    "spacetime:publish": "spacetime publish --module-path spacetimedb --server maincloud vike-ts"
   },
   "keywords": [],
   "author": "",
@@ -27,6 +30,7 @@
     "@photonjs/hono": "^0.1.12",
     "hono": "^4.12.7",
     "solid-js": "1.9.11",
+    "spacetimedb": "^2.0.4",
     "vike": "^0.4.255",
     "vike-metadata-solid": "^1.0.5",
     "vike-photon": "^0.1.24",

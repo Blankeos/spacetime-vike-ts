@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "skills": {
+    "spacetimedb-cli": {
+      "source": "clockworklabs/SpacetimeDB",
+      "sourceType": "github",
+      "computedHash": "77047b2ae68210c53ae595934a4e6db01a1aa10ce58a70412c0eb95ad66ce4b1"
+    },
+    "spacetimedb-concepts": {
+      "source": "clockworklabs/SpacetimeDB",
+      "sourceType": "github",
+      "computedHash": "9477d0fc40a89982f1f3d0ae1c1ddc45c938907f479e0e834fb12a16463d6b41"
+    },
+    "spacetimedb-typescript": {
+      "source": "clockworklabs/SpacetimeDB",
+      "sourceType": "github",
+      "computedHash": "b275b27f663d54ec74fbbe80fed67589cf31766acc6a20bbf26f3de5f77647b2"
+    }
+  }
+}
