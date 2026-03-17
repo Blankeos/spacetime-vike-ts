@@ -2,12 +2,12 @@ import {
   type Accessor,
   createContext,
   createEffect,
-  createSignal,
   type JSX,
   onCleanup,
   onMount,
   useContext,
 } from "solid-js"
+import { createStore, produce, reconcile } from "solid-js/store"
 import type { DbConnection, ErrorContext, SubscriptionEventContext } from "@/module_bindings"
 import { DbConnection as DbConnectionClass, reducers, tables as tablesDef } from "@/module_bindings"
 
@@ -25,8 +25,13 @@ const SpacetimeDBContext = createContext<ConnectionState>({
   isActive: () => false,
 })
 
-const [globalConnection, setGlobalConnection] = createSignal<DbConnection | null>(null)
-const [globalIsActive, setGlobalIsActive] = createSignal(false)
+const [globalState, setGlobalState] = createStore<{
+  connection: DbConnection | null
+  isActive: boolean
+}>({
+  connection: null,
+  isActive: false,
+})
 
 export type SpacetimeDBProviderProps = {
   children: JSX.Element
@@ -50,27 +55,30 @@ export function SpacetimeDBProvider(props: SpacetimeDBProviderProps) {
         if (typeof localStorage !== "undefined" && token) {
           localStorage.setItem(TOKEN_KEY, token)
         }
-        setGlobalConnection(conn)
-        setGlobalIsActive(true)
+        setGlobalState({ connection: conn, isActive: true })
       })
       .onDisconnect(() => {
-        setGlobalIsActive(false)
-        setGlobalConnection(() => null)
+        setGlobalState({ isActive: false })
+        setGlobalState(
+          produce((s) => {
+            s.connection = null
+          })
+        )
       })
       .onConnectError((_ctx: ErrorContext, err: Error) => {
         console.error("SpacetimeDB connection error:", err)
-        setGlobalIsActive(false)
+        setGlobalState({ isActive: false })
       })
       .build()
   })
 
   onCleanup(() => {
-    globalConnection()?.disconnect()
+    globalState.connection?.disconnect()
   })
 
   const ctx: ConnectionState = {
-    connection: globalConnection,
-    isActive: globalIsActive,
+    connection: () => globalState.connection,
+    isActive: () => globalState.isActive,
   }
 
   return <SpacetimeDBContext.Provider value={ctx}>{props.children}</SpacetimeDBContext.Provider>
@@ -98,19 +106,19 @@ export function useSpacetimeDBQuery<Row = any>(query: {
 }): UseSpacetimeDBQueryResult<Row> {
   const tableName = query.accessorName
 
-  const [data, setData] = createSignal<Row[]>([])
-  const [loading, setLoading] = createSignal(true)
+  const [state, setState] = createStore<{ data: Row[]; loading: boolean }>({
+    data: [],
+    loading: true,
+  })
   let subscribed = false
 
-  // Subscribe when connection becomes active
   createEffect(() => {
-    if (!globalIsActive() || subscribed) return
+    if (!globalState.isActive || subscribed) return
 
-    const conn = globalConnection()
+    const conn = globalState.connection
     if (!conn) return
 
     subscribed = true
-    const cache = getOrCreateTableCache(tableName)
     // biome-ignore lint/suspicious/noExplicitAny: dynamic table access
     const tableApi = (conn.db as Record<string, any>)[tableName] as {
       onInsert: (cb: (ctx: unknown, row: Row) => void) => void
@@ -119,45 +127,49 @@ export function useSpacetimeDBQuery<Row = any>(query: {
       iter: () => IterableIterator<Row>
     }
 
+    let rows: Row[] = []
+
     const updateData = () => {
-      setData(Array.from(cache.values()) as Row[])
+      setState("data", reconcile(rows))
     }
 
-    const rowId = (row: Row): string => JSON.stringify(row)
+    const rowKey = (row: Row): string => JSON.stringify(row, Object.keys(row as object).sort())
 
     tableApi.onInsert((_ctx, row) => {
-      cache.set(rowId(row), row)
+      if (rows.some((r) => rowKey(r) === rowKey(row))) return
+      rows.push(row)
       updateData()
     })
 
-    tableApi.onUpdate((_ctx, _oldRow, newRow) => {
-      cache.set(rowId(newRow), newRow)
-      updateData()
+    tableApi.onUpdate((_ctx, oldRow, newRow) => {
+      const idx = rows.findIndex((r) => rowKey(r) === rowKey(oldRow))
+      if (idx !== -1) {
+        rows[idx] = newRow
+        updateData()
+      }
     })
 
     tableApi.onDelete((_ctx, row) => {
-      cache.delete(rowId(row))
+      rows = rows.filter((r) => rowKey(r) !== rowKey(row))
       updateData()
     })
 
     conn
       .subscriptionBuilder()
       .onApplied(() => {
-        for (const row of tableApi.iter()) {
-          cache.set(rowId(row), row)
-        }
+        rows = Array.from(tableApi.iter())
         updateData()
-        setLoading(false)
+        setState({ loading: false })
       })
       .onError((_ctx: SubscriptionEventContext) => {
         console.error("Subscription error")
-        setLoading(false)
+        setState({ loading: false })
       })
       // Type cast needed - subscribe accepts query or SQL string
       .subscribe(query as unknown as string)
   })
 
-  return [data, loading]
+  return [() => state.data, () => state.loading]
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: generic reducer
@@ -165,8 +177,8 @@ export function useReducer<R extends { accessorName: string }>(
   reducerDef: R
 ): (...args: any[]) => Promise<void> {
   return async (...args: unknown[]) => {
-    const conn = globalConnection()
-    if (!conn || !globalIsActive()) {
+    const conn = globalState.connection
+    if (!conn || !globalState.isActive) {
       console.warn("Cannot call reducer: not connected")
       return
     }

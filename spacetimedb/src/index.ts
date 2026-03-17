@@ -5,6 +5,7 @@ const spacetimedb = schema({
     { public: true },
     {
       name: t.string(),
+      id: t.uuid().primaryKey(),
     }
   ),
 })
@@ -23,7 +24,7 @@ export const onDisconnect = spacetimedb.clientDisconnected((_ctx) => {
 })
 
 export const add = spacetimedb.reducer({ name: t.string() }, (ctx, { name }) => {
-  ctx.db.person.insert({ name })
+  ctx.db.person.insert({ id: ctx.newUuidV4(), name })
 })
 
 export const sayHello = spacetimedb.reducer((ctx) => {

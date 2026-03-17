@@ -61,7 +61,10 @@ export default function Page() {
         ) : (
           <ul>
             {people().map((person) => (
-              <li>{person.name}</li>
+              <li>
+                {person.name}{" "}
+                <small style={{ color: "#666" }}>({String(person.id).slice(0, 8)})</small>
+              </li>
             ))}
           </ul>
         )}

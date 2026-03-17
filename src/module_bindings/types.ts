@@ -12,6 +12,7 @@ import {
 
 export const Person = __t.object("Person", {
   name: __t.string(),
+  id: __t.uuid(),
 });
 export type Person = __Infer<typeof Person>;
 
